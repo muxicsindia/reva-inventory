@@ -210,6 +210,16 @@
   .pin-box h2 { margin:0 0 4px; font-size:19px; }
   .pin-box input { text-align:center; font-size:26px; letter-spacing:8px; font-weight:700; margin-top:16px; }
   .pin-err { color:var(--danger); font-size:13px; font-weight:600; min-height:18px; margin-top:8px; }
+  .btn-spin { width:18px; height:18px; border:2.5px solid rgba(255,255,255,.35); border-top-color:#fff; border-radius:50%; animation:spin .7s linear infinite; display:none; }
+  .loading .btn-spin { display:inline-block; }
+  .loading { pointer-events:none; opacity:.9; }
+  .pin-box.shake { animation:shake .4s; }
+  @keyframes shake { 20%,60% { transform:translateX(-10px); } 40%,80% { transform:translateX(10px); } }
+  #pinScreen.leaving { animation:pinOut .35s ease-in forwards; }
+  #pinScreen.leaving .pin-box { animation:boxOut .35s ease-in forwards; }
+  @keyframes pinOut { to { opacity:0; } }
+  @keyframes boxOut { to { transform:translateY(-24px) scale(.96); } }
+  .pin-note { font-size:12px; color:var(--muted); margin-top:10px; min-height:16px; }
 
   /* ---------- Labels ---------- */
   #printArea { display:none; }
@@ -558,7 +568,8 @@
     <div class="sub">Enter the shop PIN to open the inventory</div>
     <input id="pinInput" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="••••••">
     <div class="pin-err" id="pinErr"></div>
-    <button class="btn block" type="submit" style="margin-top:8px">Unlock</button>
+    <button class="btn block" id="pinBtn" type="submit" style="margin-top:8px"><span class="btn-spin"></span><span id="pinBtnText">Unlock</span></button>
+    <div class="pin-note" id="pinNote"></div>
   </form>
 </div>
 <div id="toast" class="hidden"></div>
@@ -653,17 +664,34 @@ function lockApp(msg) {
   busy(false); $('pinErr').textContent = msg || ''; $('pinInput').value = '';
   $('pinScreen').classList.remove('hidden'); setTimeout(() => $('pinInput').focus(), 50);
 }
+let pinSlow;
+function pinLoading(on) {
+  $('pinBtn').classList.toggle('loading', on); $('pinInput').disabled = on;
+  $('pinBtnText').textContent = on ? 'Opening…' : 'Unlock';
+  clearTimeout(pinSlow); $('pinNote').textContent = '';
+  if (on) pinSlow = setTimeout(() => { $('pinNote').textContent = 'Loading your stock, almost there…'; }, 2500);
+}
 async function submitPin() {
   const p = $('pinInput').value.trim();
   if (!p) { $('pinErr').textContent = 'Enter the PIN.'; return; }
+  if ($('pinBtn').classList.contains('loading')) return;
   S.pin = p; $('pinErr').textContent = '';
-  if (await loadData()) {
+  pinLoading(true);
+  const ok = await loadData(true);
+  pinLoading(false);
+  if (ok) {
     try { localStorage.setItem('rv_pin', p); } catch (e) {}
-    $('pinScreen').classList.add('hidden');
+    okChime();
+    $('pinScreen').classList.add('leaving');
+    setTimeout(() => { $('pinScreen').classList.add('hidden'); $('pinScreen').classList.remove('leaving'); }, 340);
+  } else {
+    errBuzz();
+    const b = document.querySelector('.pin-box'); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake');
+    $('pinInput').select();
   }
 }
-async function loadData() {
-  busy(true);
+async function loadData(fromPin) {
+  if (!fromPin) busy(true);
   try {
     const d = await run('getInitData');
     S.shop = d.shop; S.items = d.items; S.vendors = d.vendors; S.user = d.user || '';
