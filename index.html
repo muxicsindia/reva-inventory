@@ -222,6 +222,9 @@
   .size-50x25 .lbl { width:50mm; height:25mm; padding:1mm 2mm; } .size-50x25 .lbl svg { height:13mm; }
   .size-38x25 .lbl { width:38mm; height:25mm; padding:1mm 1.5mm; } .size-38x25 .lbl svg { height:13mm; }
   .size-a4 .lbl { width:63.5mm; height:38.1mm; padding:2mm 3mm; } .size-a4 .lbl svg { height:20mm; }
+  .size-4x6grid .lbl { width:48mm; height:28mm; padding:1.5mm 2mm; } .size-4x6grid .lbl svg { height:14mm; }
+  .size-4x6 .lbl { width:76mm; height:114mm; padding:5mm; } .size-4x6 .lbl svg { height:55mm; }
+  .size-4x6 .lbl-shop { font-size:11pt; } .size-4x6 .lbl-name { font-size:17pt; max-height:3.4em; } .size-4x6 .lbl-price { font-size:20pt; }
   .size-a4 .lbl-shop { font-size:7pt; } .size-a4 .lbl-name { font-size:9pt; } .size-a4 .lbl-price { font-size:10pt; }
   .preview-h { max-width:720px; margin:0 auto; padding:0 16px 8px; font-size:12px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; display:none; }
   body.tab-labels .preview-h { display:block; }
@@ -449,6 +452,8 @@
           <select id="lSize" onchange="applySize();hidePdf()">
             <option value="50x25">50 × 25 mm</option>
             <option value="38x25">38 × 25 mm</option>
+            <option value="4x6">4 × 6 in, 1 big label</option>
+            <option value="4x6grid">4 × 6 in, 10 small labels</option>
             <option value="a4">A4 sheet (21)</option>
           </select></div>
       </div>
@@ -997,41 +1002,51 @@ function applySize() {
   $('printArea').className = 'size-' + size;
   $('pageStyle').textContent = size === 'a4' ? '@page{size:A4;margin:12.9mm 7.2mm}'
                            : size === '38x25' ? '@page{size:38mm 25mm;margin:0}'
+                           : size.startsWith('4x6') ? '@page{size:4in 6in;margin:0}'
                            : '@page{size:50mm 25mm;margin:0}';
 }
 const SIZES = {
-  '50x25': { w: 50, h: 25 },
-  '38x25': { w: 38, h: 25 },
-  'a4':    { w: 63.5, h: 38.1, sheet: true }
+  '50x25':   { w: 50, h: 25 },
+  '38x25':   { w: 38, h: 25 },
+  '4x6':     { w: 101.6, h: 152.4 },
+  '4x6grid': { w: 48, h: 28, sheet: { page: [101.6, 152.4], cols: 2, rows: 5, gapX: 3, gapY: 3, cut: true } },
+  'a4':      { w: 63.5, h: 38.1, sheet: { page: 'a4', cols: 3, rows: 7, mx: 7.2, my: 12.9, gapX: 2.5, gapY: 0 } }
 };
 function drawLabel(it, mmW, mmH, showPrice) {
   const k = 12, W = Math.round(mmW * k), H = Math.round(mmH * k);   /* about 300 dpi */
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
   g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#000'; g.textAlign = 'center'; g.textBaseline = 'top';
-  const pad = H * 0.05, font = 'Arial, Helvetica, sans-serif';
+  const tall = H > W, u = Math.min(H, W / 2) * (tall ? 1.15 : 1);   /* text scale */
+  const pad = (tall ? 0.06 : 0.05) * Math.min(W, H), font = 'Arial, Helvetica, sans-serif', maxW = W - 2 * pad;
   let y = pad;
-  g.font = 'bold ' + Math.round(H * 0.085) + 'px ' + font;
-  g.fillText(S.shop || '', W / 2, y, W - 2 * pad); y += H * 0.105;
-  const fs = Math.round(H * 0.115); g.font = 'bold ' + fs + 'px ' + font;
+  g.font = 'bold ' + Math.round(u * 0.085) + 'px ' + font;
+  g.fillText(S.shop || '', W / 2, y, maxW); y += u * 0.11;
+  const hasPrice = showPrice && it.sp !== '';
+  const fs = Math.round(u * (tall ? 0.15 : 0.115)); g.font = 'bold ' + fs + 'px ' + font;
   const words = String(it.name).split(/\s+/), lines = []; let line = '';
-  const maxLines = showPrice && it.sp !== '' ? 1 : 2;
+  const maxLines = tall ? 3 : (hasPrice ? 1 : 2);
   for (const w of words) {
     const t = line ? line + ' ' + w : w;
-    if (g.measureText(t).width > W - 2 * pad && line) { lines.push(line); line = w; } else line = t;
+    if (g.measureText(t).width > maxW && line) { lines.push(line); line = w; } else line = t;
   }
   if (line) lines.push(line);
   if (lines.length > maxLines) { lines.length = maxLines; lines[maxLines - 1] = lines[maxLines - 1].replace(/.{0,2}$/, '') + '…'; }
-  lines.forEach(l => { g.fillText(l, W / 2, y, W - 2 * pad); y += fs * 1.08; });
-  const priceH = showPrice && it.sp !== '' ? H * 0.13 : 0;
+  lines.forEach(l => { g.fillText(l, W / 2, y, maxW); y += fs * 1.08; });
+  y += u * (tall ? 0.06 : 0.01);
+  const codeFs = Math.round(u * (tall ? 0.12 : 0.1)), priceFs = Math.round(u * (tall ? 0.2 : 0.11));
+  const bottom = H - pad - (hasPrice ? priceFs * 1.15 : 0) - codeFs * 1.15;
+  /* bars only; the code is printed as text under them so it never stretches */
   const bc = document.createElement('canvas');
-  JsBarcode(bc, it.code, { format: 'CODE128', width: 4, height: 120, displayValue: true, fontSize: 34, margin: 0, textMargin: 4 });
-  const availW = W - 2 * pad, availH = H - y - pad - priceH;
-  const sc = Math.min(availW / bc.width, availH / bc.height);
-  const bw = bc.width * sc, bh = bc.height * sc;
+  JsBarcode(bc, it.code, { format: 'CODE128', width: 4, height: 100, displayValue: false, margin: 0 });
+  const barW = maxW * (tall ? 0.92 : 0.96);
+  const barH = Math.max(10, Math.min(bottom - y, barW * (tall ? 0.55 : 0.4)));
+  const by = y + Math.max(0, (bottom - y - barH) / 2);
   g.imageSmoothingEnabled = false;
-  g.drawImage(bc, (W - bw) / 2, y + (availH - bh) / 2, bw, bh);
-  if (priceH) { g.font = 'bold ' + Math.round(H * 0.11) + 'px ' + font; g.fillText(money(it.sp), W / 2, H - pad - priceH * 0.9, W - 2 * pad); }
+  g.drawImage(bc, (W - barW) / 2, by, barW, barH);
+  g.font = codeFs + 'px "Courier New", ui-monospace, monospace';
+  g.fillText(it.code, W / 2, by + barH + codeFs * 0.12, maxW);
+  if (hasPrice) { g.font = 'bold ' + priceFs + 'px ' + font; g.fillText(money(it.sp), W / 2, H - pad - priceFs, maxW); }
   return c.toDataURL('image/png');
 }
 function printLabels() {
@@ -1045,17 +1060,29 @@ function printLabels() {
   try {
     const { jsPDF } = window.jspdf;
     if (size.sheet) {
-      doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
-      const mx = 7.2, my = 12.9, gap = 2.5, per = 21;
+      const sh = size.sheet, per = sh.cols * sh.rows;
+      doc = new jsPDF({ unit: 'mm', format: sh.page, orientation: 'portrait' });
+      const pw = doc.internal.pageSize.getWidth(), ph = doc.internal.pageSize.getHeight();
+      const mx = sh.mx != null ? sh.mx : (pw - sh.cols * size.w - (sh.cols - 1) * sh.gapX) / 2;
+      const my = sh.my != null ? sh.my : (ph - sh.rows * size.h - (sh.rows - 1) * sh.gapY) / 2;
+      const cutLines = () => {
+        if (!sh.cut) return;
+        doc.setDrawColor(170); doc.setLineWidth(0.15); doc.setLineDashPattern([1, 1], 0);
+        for (let cI = 1; cI < sh.cols; cI++) { const x = mx + cI * size.w + (cI - 0.5) * sh.gapX; doc.line(x, 0, x, ph); }
+        for (let rI = 1; rI < sh.rows; rI++) { const yy = my + rI * size.h + (rI - 0.5) * sh.gapY; doc.line(0, yy, pw, yy); }
+        doc.setLineDashPattern([], 0);
+      };
       S.labels.forEach((it, i) => {
-        if (i && i % per === 0) doc.addPage();
-        const n = i % per, col = n % 3, row = Math.floor(n / 3);
-        doc.addImage(drawLabel(it, size.w, size.h, showPrice), 'PNG', mx + col * (size.w + gap), my + row * size.h, size.w, size.h);
+        if (i && i % per === 0) doc.addPage(sh.page, 'portrait');
+        if (i % per === 0) cutLines();
+        const n = i % per, col = n % sh.cols, row = Math.floor(n / sh.cols);
+        doc.addImage(drawLabel(it, size.w, size.h, showPrice), 'PNG', mx + col * (size.w + sh.gapX), my + row * (size.h + sh.gapY), size.w, size.h);
       });
     } else {
-      doc = new jsPDF({ unit: 'mm', format: [size.w, size.h], orientation: 'landscape' });
+      const orient = size.w > size.h ? 'landscape' : 'portrait';
+      doc = new jsPDF({ unit: 'mm', format: [size.w, size.h], orientation: orient });
       S.labels.forEach((it, i) => {
-        if (i) doc.addPage([size.w, size.h], 'landscape');
+        if (i) doc.addPage([size.w, size.h], orient);
         doc.addImage(drawLabel(it, size.w, size.h, showPrice), 'PNG', 0, 0, size.w, size.h);
       });
     }
