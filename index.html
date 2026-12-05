@@ -446,7 +446,7 @@
       <div class="grid2">
         <div><label class="f">Copies</label><input id="lCopies" class="num" type="number" inputmode="numeric" value="1" min="1"></div>
         <div><label class="f">Label size</label>
-          <select id="lSize" onchange="applySize()">
+          <select id="lSize" onchange="applySize();hidePdf()">
             <option value="50x25">50 × 25 mm</option>
             <option value="38x25">38 × 25 mm</option>
             <option value="a4">A4 sheet (21)</option>
@@ -459,10 +459,17 @@
       </div>
       <div class="row2">
         <button class="btn line" onclick="clearLabels()">Clear</button>
-        <button class="btn" onclick="printLabels()"><svg class="ic"><use href="#i-print"/></svg>Print / PDF</button>
+        <button class="btn" onclick="printLabels()"><svg class="ic"><use href="#i-print"/></svg>Make PDF</button>
       </div>
-      <a id="pdfLink" class="btn block hidden" style="margin-top:10px;background:var(--in);text-decoration:none" target="_blank" rel="noopener">Open labels PDF</a>
-      <div class="sub" style="margin-top:10px">Makes a PDF at the exact label size. In the PDF, tap Share, then Print, or open it in your label printer's app.</div>
+      <div id="pdfBox" class="hidden" style="margin-top:12px;padding:12px;border-radius:14px;background:var(--in-soft)">
+        <div style="font-weight:700;color:var(--in);margin-bottom:8px" id="pdfInfo">Labels PDF ready</div>
+        <div class="grid2" style="grid-template-columns:1fr 1fr 1fr;gap:8px">
+          <button class="btn sm" style="background:var(--in)" onclick="sharePdf()">Share / Print</button>
+          <a id="pdfDown" class="btn sm ghost" style="text-decoration:none">Download</a>
+          <a id="pdfOpen" class="btn sm ghost" style="text-decoration:none" target="_blank" rel="noopener">Open</a>
+        </div>
+      </div>
+      <div class="sub" style="margin-top:10px">Makes a PDF at the exact label size. <b>Share / Print</b> sends it to your label printer's app, Print, Drive or WhatsApp. <b>Download</b> saves it to the phone.</div>
     </div>
   </section>
 
@@ -965,10 +972,10 @@ function addLabels() {
   const it = findItem($('lItem').value); if (!it) { toast('Pick an item', 'err'); return; }
   const n = Math.min(500, Math.max(1, Number($('lCopies').value) || 1));
   for (let k = 0; k < n; k++) S.labels.push(it);
-  renderLabels(); toast(n + ' label' + (n > 1 ? 's' : '') + ' added', 'ok');
+  renderLabels(); hidePdf(); toast(n + ' label' + (n > 1 ? 's' : '') + ' added', 'ok');
 }
-function labelsAll() { S.labels = S.items.slice().sort((a, b) => a.name.localeCompare(b.name)); renderLabels(); }
-function clearLabels() { S.labels = []; renderLabels(); }
+function labelsAll() { S.labels = S.items.slice().sort((a, b) => a.name.localeCompare(b.name)); renderLabels(); hidePdf(); }
+function clearLabels() { S.labels = []; renderLabels(); hidePdf(); }
 function renderLabels() {
   const showPrice = $('lPrice').checked;
   $('printArea').innerHTML = S.labels.map(it =>
@@ -1053,13 +1060,33 @@ function printLabels() {
       });
     }
   } catch (e) { toast('Could not make the labels: ' + errMsg(e), 'err'); return; }
-  const url = URL.createObjectURL(doc.output('blob'));
-  const link = $('pdfLink'); link.href = url; link.classList.remove('hidden');
-  const w = window.open(url, '_blank');
+  hidePdf();
+  const blob = doc.output('blob'), n = S.labels.length;
+  S.pdf = { blob, url: URL.createObjectURL(blob), name: 'Reva labels ' + (d => d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '-' + String(d.getHours()).padStart(2, '0') + String(d.getMinutes()).padStart(2, '0'))(new Date()) + '.pdf' };
+  $('pdfDown').href = S.pdf.url; $('pdfDown').setAttribute('download', S.pdf.name);
+  $('pdfOpen').href = S.pdf.url;
+  $('pdfInfo').textContent = n + ' label' + (n === 1 ? '' : 's') + ' ready (' + $('lSize').selectedOptions[0].textContent + ')';
+  $('pdfBox').classList.remove('hidden');
   okChime();
-  toast(w ? 'Labels PDF opened' : 'Labels ready. Tap "Open labels PDF".', 'ok');
+  sharePdf(true);
 }
-$('lPrice').addEventListener('change', renderLabels);
+function hidePdf() {
+  if (S.pdf) { try { URL.revokeObjectURL(S.pdf.url); } catch (e) {} S.pdf = null; }
+  const b = $('pdfBox'); if (b) b.classList.add('hidden');
+}
+async function sharePdf(auto) {
+  if (!S.pdf) return;
+  const file = new File([S.pdf.blob], S.pdf.name, { type: 'application/pdf' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: 'Reva labels' }); }
+    catch (e) { if (e && e.name !== 'AbortError' && !auto) toast('Could not open Share. Use Download instead.', 'err'); }
+  } else if (!auto) {
+    window.open(S.pdf.url, '_blank');
+  } else {
+    toast('PDF ready. Tap Open, then print.', 'ok');
+  }
+}
+$('lPrice').addEventListener('change', () => { renderLabels(); hidePdf(); });
 
 /* ---------------- Stock ---------------- */
 const isLow = i => i.min > 0 && i.total <= i.min;
