@@ -76,6 +76,21 @@
   @keyframes ripple { to { transform:scale(2.6); opacity:0; } }
   @keyframes pop { 0% { transform:scale(.97); } 60% { transform:scale(1.02); } 100% { transform:scale(1); } }
   .pop { animation:pop .25s ease-out; }
+  .tap { cursor:pointer; border-radius:10px; }
+  .tap:active { background:#eef2f7; }
+  .back { display:inline-flex; align-items:center; gap:6px; border:0; background:none; color:var(--brand); font-weight:650; font-size:15px; padding:6px 2px; margin-bottom:6px; cursor:pointer; font-family:inherit; }
+  .kv { display:grid; grid-template-columns:1fr auto; gap:0; }
+  .kv > div { padding:11px 0; border-bottom:1px solid var(--line); }
+  .kv > div:nth-last-child(-n+2) { border-bottom:0; }
+  .kv .k { color:var(--muted); font-size:14px; }
+  .kv .v { font-weight:700; text-align:right; }
+  .good { color:var(--in); } .bad { color:var(--danger); }
+  .acts { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+  .act { border:0; border-radius:14px; padding:12px 4px; background:#f6f8fb; display:flex; flex-direction:column; align-items:center; gap:6px; font-size:12px; font-weight:650; color:var(--ink2); cursor:pointer; font-family:inherit; position:relative; overflow:hidden; transition:transform .1s; }
+  .act:active { transform:scale(.94); }
+  .act .ic { width:22px; height:22px; }
+  .act.in { color:var(--in); } .act.tr { color:var(--tr); } .act.sale { color:var(--sale); }
+  .tile.low { border-color:var(--danger); background:var(--danger-soft); } .tile.low small { color:var(--danger); }
   .btn:disabled { opacity:.5; }
   .btn.block { width:100%; }
   .btn.ghost { background:#eef2f7; color:var(--brand); }
@@ -234,6 +249,8 @@
   <symbol id="i-print" viewBox="0 0 24 24"><path d="M6 9V2h12v7"/><rect x="2" y="9" width="20" height="8" rx="2"/><path d="M6 14h12v8H6z"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.5 9a9 9 0 0 1 14.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0 0 20.5 15"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8 12l3 3 5-6"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
   <symbol id="i-clip" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v2h6V3M9 11h6M9 15h4"/></symbol>
 </svg>
 
@@ -358,6 +375,54 @@
         <button class="btn" onclick="saveItem()">Save item</button>
       </div>
     </div>
+  </section>
+
+  <!-- ===== Item detail ===== -->
+  <section id="sec-detail" class="hidden">
+    <button class="back" onclick="tab(S.backTo || 'items')"><svg class="ic"><use href="#i-back"/></svg>Back</button>
+    <div class="card">
+      <div class="item-head">
+        <div class="avatar" id="dAv">A</div>
+        <div style="flex:1;min-width:0"><div class="nm" id="dName"></div><div class="chips" id="dChips"></div></div>
+      </div>
+      <div class="tiles">
+        <div class="tile"><small>Godown</small><b class="num" id="dG">0</b></div>
+        <div class="tile"><small>Shop</small><b class="num" id="dS">0</b></div>
+        <div class="tile" id="dTT"><small>Total</small><b class="num" id="dT">0</b></div>
+      </div>
+    </div>
+
+    <div class="acts" style="margin-bottom:14px">
+      <button class="act in" onclick="detailMove('IN')"><svg class="ic"><use href="#i-in"/></svg>Receive</button>
+      <button class="act tr" onclick="detailMove('TRANSFER')"><svg class="ic"><use href="#i-truck"/></svg>To Shop</button>
+      <button class="act sale" onclick="detailMove('SALE')"><svg class="ic"><use href="#i-cart"/></svg>Sale</button>
+      <button class="act" onclick="labelsFor(S.detail, true)"><svg class="ic"><use href="#i-tag"/></svg>Labels</button>
+    </div>
+
+    <div class="card" id="dView">
+      <div class="sec-title" style="margin:0 0 4px"><h2 style="font-size:16px">Details</h2>
+        <button class="btn sm ghost" onclick="editDetail(true)"><svg class="ic" style="width:16px;height:16px"><use href="#i-edit"/></svg>Edit</button></div>
+      <div class="kv" id="dKv"></div>
+    </div>
+
+    <div class="card hidden" id="dEdit">
+      <h2 style="font-size:16px;margin:0">Edit item</h2>
+      <label class="f">Item name *</label><input id="eName">
+      <div class="grid2">
+        <div><label class="f">Category</label><input id="eCat" list="catList"></div>
+        <div><label class="f">Unit</label><select id="eUnit"><option>pcs</option><option>box</option><option>set</option><option>pair</option><option>mtr</option><option>roll</option><option>kg</option><option>ltr</option></select></div>
+      </div>
+      <div class="grid2">
+        <div><label class="f">Purchase ₹</label><input id="ePP" type="number" inputmode="decimal"></div>
+        <div><label class="f">Selling ₹</label><input id="eSP" type="number" inputmode="decimal"></div>
+      </div>
+      <label class="f">Low-stock alert at</label><input id="eMin" type="number" inputmode="numeric">
+      <div class="sub" style="margin-top:8px">Barcode and stock can't be edited here. Use Stock → Stock count correction to fix quantities.</div>
+      <div class="row2"><button class="btn ghost" onclick="editDetail(false)">Cancel</button><button class="btn" onclick="saveDetail()">Save changes</button></div>
+    </div>
+
+    <div class="sec-title"><h2 style="font-size:16px">History</h2><span class="sub" id="dHistN"></span></div>
+    <div class="card" style="padding:4px 16px"><div id="dHist"><div class="empty">Loading…</div></div></div>
   </section>
 
   <!-- ===== Labels ===== -->
@@ -594,6 +659,7 @@ async function quietRefresh() {
     const d = await run('getInitData');
     S.items = d.items; S.vendors = d.vendors; fillLists();
     if (S.current) { const it = findItem(S.current.code); if (it) { S.current = it; $('miG').textContent = it.godown; $('miS').textContent = it.shop; $('miT').textContent = it.total; } }
+    if (S.detail) { const dt = findItem(S.detail.code); if (dt) { S.detail = dt; if (!$('sec-detail').classList.contains('hidden') && $('dEdit').classList.contains('hidden')) renderDetail(); } }
     if (!$('sec-stock').classList.contains('hidden')) renderStock();
     if (!$('sec-items').classList.contains('hidden')) renderItems();
   } catch (e) { /* stay quiet; next try in a minute */ }
@@ -615,11 +681,11 @@ function fillLists() {
 
 /* ---------------- Navigation ---------------- */
 function tab(name) {
-  ['move', 'items', 'add', 'labels', 'stock'].forEach(s => $('sec-' + s).classList.add('hidden'));
+  ['move', 'items', 'add', 'detail', 'labels', 'stock'].forEach(s => $('sec-' + s).classList.add('hidden'));
   document.querySelectorAll('nav button').forEach(b => b.classList.remove('on'));
   document.body.classList.remove('tab-labels');
   $('sec-' + name).classList.remove('hidden');
-  const nb = $('nav-' + (name === 'add' ? 'items' : name)); if (nb) nb.classList.add('on');
+  const nb = $('nav-' + (name === 'add' ? 'items' : name === 'detail' ? (S.backTo || 'items') : name)); if (nb) nb.classList.add('on');
   if (name === 'items') renderItems();
   if (name === 'stock') renderStock();
   if (name === 'labels') { document.body.classList.add('tab-labels'); fillLabelSelect(); applySize(); }
@@ -743,11 +809,11 @@ function renderItems() {
   const list = S.items.filter(i => !q || (i.name + ' ' + i.code + ' ' + i.category).toLowerCase().includes(q))
                       .sort((a, b) => a.name.localeCompare(b.name));
   $('itemList').innerHTML = list.length ? list.map(i =>
-    `<div class="list-item">
+    `<div class="list-item tap" onclick="openDetail('${esc(i.code)}','items')">
        <div class="avatar" style="${avStyle(i.category)}">${esc(initial(i.name))}</div>
        <div class="grow"><div class="t">${esc(i.name)}</div>
          <div class="s"><span class="mono">${esc(i.code)}</span>${i.category ? ' · ' + esc(i.category) : ''}${i.sp !== '' ? ' · ' + money(i.sp) : ''}</div></div>
-       <button class="btn line icon" style="width:42px;height:42px" title="Labels" onclick="labelsFor(findItem('${esc(i.code)}'))">${icon('tag', 'width:18px;height:18px')}</button>
+       <button class="btn line icon" style="width:42px;height:42px" title="Labels" onclick="event.stopPropagation();labelsFor(findItem('${esc(i.code)}'))">${icon('tag', 'width:18px;height:18px')}</button>
      </div>`).join('')
     : `<div class="empty">${icon('box')}${q ? 'No matching items.' : 'No items yet. Tap <b>New item</b> to add one.'}</div>`;
 }
@@ -773,6 +839,71 @@ async function saveItem() {
   busy(false);
 }
 function receiveNow(it) { tab('move'); setMode('IN'); S.current = findItem(it.code); showCurrent(); }
+
+/* ---------------- Item detail ---------------- */
+function openDetail(code, from) {
+  const it = findItem(code); if (!it) return;
+  S.detail = it; S.backTo = from || 'items';
+  renderDetail(); editDetail(false); tab('detail'); loadHistory();
+}
+function renderDetail() {
+  const it = S.detail; if (!it) return;
+  $('dAv').textContent = initial(it.name); $('dAv').setAttribute('style', avStyle(it.category));
+  $('dName').textContent = it.name;
+  $('dChips').innerHTML = [`<span class="chip mono">${esc(it.code)}</span>`, it.category ? `<span class="chip">${esc(it.category)}</span>` : '', `<span class="chip">${esc(it.unit)}</span>`].join('');
+  $('dG').textContent = it.godown; $('dS').textContent = it.shop; $('dT').textContent = it.total;
+  $('dTT').classList.toggle('low', isLow(it));
+  const pp = it.pp === '' ? null : Number(it.pp), sp = it.sp === '' ? null : Number(it.sp);
+  let margin = '—';
+  if (pp != null && sp != null) {
+    const m = sp - pp, pct = pp ? Math.round(m / pp * 100) : 0;
+    margin = `<span class="${m >= 0 ? 'good' : 'bad'}">${money(m)}${pp ? ` (${pct}%)` : ''}</span>`;
+  }
+  const rows = [
+    ['Purchase price', pp == null ? '—' : money(pp)],
+    ['Selling price', sp == null ? '—' : money(sp)],
+    ['Margin per ' + esc(it.unit), margin],
+    ['Stock value (purchase)', pp == null ? '—' : money(pp * it.total)],
+    ['Low-stock alert at', it.min ? it.min + (isLow(it) ? ' <span class="bad">· low now</span>' : '') : 'Off'],
+    ['Added on', esc(it.created || '—')]
+  ];
+  $('dKv').innerHTML = rows.map(r => `<div class="k">${r[0]}</div><div class="v num">${r[1]}</div>`).join('');
+}
+async function loadHistory() {
+  const code = S.detail.code;
+  $('dHist').innerHTML = '<div class="empty">Loading…</div>'; $('dHistN').textContent = '';
+  try {
+    const rows = await run('getItemHistory', code, 30);
+    if (!S.detail || S.detail.code !== code) return;
+    $('dHistN').textContent = rows.length ? 'Last ' + rows.length : '';
+    $('dHist').innerHTML = rows.length ? rows.map(r =>
+      `<div class="list-item"><div class="grow"><div class="t"><span class="tag t-${esc(r.type)}">${TAGNAME[r.type] || esc(r.type)}</span>${esc(r.from)} → ${esc(r.to)}</div>
+       <div class="s">${esc(r.when)}${r.by ? ' · ' + esc(r.by) : ''}${r.note ? ' · ' + esc(r.note) : ''}</div></div><div class="qbadge num">${r.qty > 0 && r.type === 'ADJUST' ? '+' : ''}${r.qty}</div></div>`).join('')
+      : '<div class="empty">No movements yet.</div>';
+  } catch (e) { $('dHist').innerHTML = '<div class="empty">Could not load history.</div>'; }
+}
+function editDetail(on) {
+  $('dView').classList.toggle('hidden', on); $('dEdit').classList.toggle('hidden', !on);
+  if (on) {
+    const it = S.detail;
+    $('eName').value = it.name; $('eCat').value = it.category; $('eUnit').value = it.unit || 'pcs';
+    $('ePP').value = it.pp; $('eSP').value = it.sp; $('eMin').value = it.min || '';
+    $('eName').focus();
+  }
+}
+async function saveDetail() {
+  const data = { code: S.detail.code, name: $('eName').value, category: $('eCat').value, unit: $('eUnit').value,
+                 pp: $('ePP').value, sp: $('eSP').value, min: $('eMin').value };
+  if (!data.name.trim()) { toast('Item name is required.', 'err'); return; }
+  busy(true);
+  try {
+    const it = await run('updateItem', data);
+    upsertItem(it); S.detail = it; fillLists(); renderDetail(); editDetail(false);
+    okChime(); toast('Item updated', 'ok');
+  } catch (e) { toast(errMsg(e), 'err'); }
+  busy(false);
+}
+function detailMove(mode) { const it = S.detail; tab('move'); setMode(mode); S.current = findItem(it.code); showCurrent(); }
 
 /* ---------------- Labels ---------------- */
 function fillLabelSelect() {
@@ -897,7 +1028,7 @@ function renderStock() {
   $('stG').textContent = S.items.reduce((s, i) => s + i.godown, 0).toLocaleString('en-IN');
   $('stS').textContent = S.items.reduce((s, i) => s + i.shop, 0).toLocaleString('en-IN');
   $('stockList').innerHTML = list.length ? list.map(i =>
-    `<div class="list-item ${isLow(i) ? 'low' : ''}">
+    `<div class="list-item tap ${isLow(i) ? 'low' : ''}" onclick="openDetail('${esc(i.code)}','stock')">
        <div class="grow"><div class="t">${esc(i.name)}</div>
          <div class="s"><span class="mono">${esc(i.code)}</span>${isLow(i) ? ` · <span class="lowtag">Low (min ${i.min})</span>` : i.min ? ' · min ' + i.min : ''}</div></div>
        <div class="stockpills">
