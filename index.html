@@ -1034,17 +1034,17 @@ function drawLabel(it, mmW, mmH, showPrice) {
   if (lines.length > maxLines) { lines.length = maxLines; lines[maxLines - 1] = lines[maxLines - 1].replace(/.{0,2}$/, '') + '…'; }
   lines.forEach(l => { g.fillText(l, W / 2, y, maxW); y += fs * 1.08; });
   y += u * (tall ? 0.06 : 0.01);
-  const codeFs = Math.round(u * (tall ? 0.12 : 0.1)), priceFs = Math.round(u * (tall ? 0.2 : 0.11));
+  const codeFs = Math.round(u * (tall ? 0.13 : 0.115)), priceFs = Math.round(u * (tall ? 0.2 : 0.11));
   const bottom = H - pad - (hasPrice ? priceFs * 1.15 : 0) - codeFs * 1.15;
   /* bars only; the code is printed as text under them so it never stretches */
   const bc = document.createElement('canvas');
   JsBarcode(bc, it.code, { format: 'CODE128', width: 4, height: 100, displayValue: false, margin: 0 });
   const barW = maxW * (tall ? 0.92 : 0.96);
-  const barH = Math.max(10, Math.min(bottom - y, barW * (tall ? 0.55 : 0.4)));
+  const barH = Math.max(10, Math.min(bottom - y, barW * (tall ? 0.8 : 0.4)));
   const by = y + Math.max(0, (bottom - y - barH) / 2);
   g.imageSmoothingEnabled = false;
   g.drawImage(bc, (W - barW) / 2, by, barW, barH);
-  g.font = codeFs + 'px "Courier New", ui-monospace, monospace';
+  g.font = 'bold ' + codeFs + 'px ' + font;
   g.fillText(it.code, W / 2, by + barH + codeFs * 0.12, maxW);
   if (hasPrice) { g.font = 'bold ' + priceFs + 'px ' + font; g.fillText(money(it.sp), W / 2, H - pad - priceFs, maxW); }
   return c.toDataURL('image/png');
