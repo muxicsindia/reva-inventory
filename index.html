@@ -11,6 +11,7 @@
 <link rel="icon" href="icon.png">
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
   :root {
     --bg:#f3f5f9; --surface:#ffffff; --ink:#0f172a; --ink2:#334155; --muted:#64748b; --line:#e5e9f0;
@@ -328,7 +329,7 @@
       <div class="success"><svg class="ic"><use href="#i-check"/></svg>
         <div><div style="font-weight:700" id="adName"></div><div class="sub">Barcode assigned</div><div class="bigcode mono" id="adCode"></div></div></div>
       <div class="grid2">
-        <button class="btn" onclick="labelsFor(lastAdded)"><svg class="ic"><use href="#i-print"/></svg>Print labels</button>
+        <button class="btn" onclick="labelsFor(lastAdded, true)"><svg class="ic"><use href="#i-print"/></svg>Print labels</button>
         <button class="btn ghost" onclick="receiveNow(lastAdded)"><svg class="ic"><use href="#i-in"/></svg>Receive stock</button>
       </div>
     </div>
@@ -383,8 +384,10 @@
       </div>
       <div class="row2">
         <button class="btn line" onclick="clearLabels()">Clear</button>
-        <button class="btn" onclick="printLabels()"><svg class="ic"><use href="#i-print"/></svg>Print labels</button>
+        <button class="btn" onclick="printLabels()"><svg class="ic"><use href="#i-print"/></svg>Print / PDF</button>
       </div>
+      <a id="pdfLink" class="btn block hidden" style="margin-top:10px;background:var(--in);text-decoration:none" target="_blank" rel="noopener">Open labels PDF</a>
+      <div class="sub" style="margin-top:10px">Makes a PDF at the exact label size. In the PDF, tap Share, then Print, or open it in your label printer's app.</div>
     </div>
   </section>
 
@@ -780,7 +783,7 @@ function fillLabelSelect() {
                                      : '<option value="">No items</option>';
   if (list.some(i => i.code === keep)) $('lItem').value = keep;
 }
-function labelsFor(it) { if (!it) return; tab('labels'); $('lSearch').value = ''; fillLabelSelect(); $('lItem').value = it.code; }
+function labelsFor(it, add) { if (!it) return; tab('labels'); $('lSearch').value = ''; fillLabelSelect(); $('lItem').value = it.code; if (add) { S.labels = []; $('lCopies').value = 1; addLabels(); } }
 function addLabels() {
   const it = findItem($('lItem').value); if (!it) { toast('Pick an item', 'err'); return; }
   const n = Math.min(500, Math.max(1, Number($('lCopies').value) || 1));
@@ -812,9 +815,72 @@ function applySize() {
                            : size === '38x25' ? '@page{size:38mm 25mm;margin:0}'
                            : '@page{size:50mm 25mm;margin:0}';
 }
+const SIZES = {
+  '50x25': { w: 50, h: 25 },
+  '38x25': { w: 38, h: 25 },
+  'a4':    { w: 63.5, h: 38.1, sheet: true }
+};
+function drawLabel(it, mmW, mmH, showPrice) {
+  const k = 12, W = Math.round(mmW * k), H = Math.round(mmH * k);   /* about 300 dpi */
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#000'; g.textAlign = 'center'; g.textBaseline = 'top';
+  const pad = H * 0.05, font = 'Arial, Helvetica, sans-serif';
+  let y = pad;
+  g.font = 'bold ' + Math.round(H * 0.085) + 'px ' + font;
+  g.fillText(S.shop || '', W / 2, y, W - 2 * pad); y += H * 0.105;
+  const fs = Math.round(H * 0.115); g.font = 'bold ' + fs + 'px ' + font;
+  const words = String(it.name).split(/\s+/), lines = []; let line = '';
+  const maxLines = showPrice && it.sp !== '' ? 1 : 2;
+  for (const w of words) {
+    const t = line ? line + ' ' + w : w;
+    if (g.measureText(t).width > W - 2 * pad && line) { lines.push(line); line = w; } else line = t;
+  }
+  if (line) lines.push(line);
+  if (lines.length > maxLines) { lines.length = maxLines; lines[maxLines - 1] = lines[maxLines - 1].replace(/.{0,2}$/, '') + '…'; }
+  lines.forEach(l => { g.fillText(l, W / 2, y, W - 2 * pad); y += fs * 1.08; });
+  const priceH = showPrice && it.sp !== '' ? H * 0.13 : 0;
+  const bc = document.createElement('canvas');
+  JsBarcode(bc, it.code, { format: 'CODE128', width: 4, height: 120, displayValue: true, fontSize: 34, margin: 0, textMargin: 4 });
+  const availW = W - 2 * pad, availH = H - y - pad - priceH;
+  const sc = Math.min(availW / bc.width, availH / bc.height);
+  const bw = bc.width * sc, bh = bc.height * sc;
+  g.imageSmoothingEnabled = false;
+  g.drawImage(bc, (W - bw) / 2, y + (availH - bh) / 2, bw, bh);
+  if (priceH) { g.font = 'bold ' + Math.round(H * 0.11) + 'px ' + font; g.fillText(money(it.sp), W / 2, H - pad - priceH * 0.9, W - 2 * pad); }
+  return c.toDataURL('image/png');
+}
 function printLabels() {
-  if (!S.labels.length) { toast('Add some labels first.', 'err'); return; }
-  renderLabels(); applySize(); setTimeout(() => window.print(), 200);
+  if (!S.labels.length) {
+    if (!findItem($('lItem').value)) { toast('Pick an item first.', 'err'); return; }
+    addLabels();
+  }
+  if (!window.jspdf || !window.JsBarcode) { toast('Label tools are still loading. Check internet and try again.', 'err'); return; }
+  const size = SIZES[$('lSize').value] || SIZES['50x25'], showPrice = $('lPrice').checked;
+  let doc;
+  try {
+    const { jsPDF } = window.jspdf;
+    if (size.sheet) {
+      doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+      const mx = 7.2, my = 12.9, gap = 2.5, per = 21;
+      S.labels.forEach((it, i) => {
+        if (i && i % per === 0) doc.addPage();
+        const n = i % per, col = n % 3, row = Math.floor(n / 3);
+        doc.addImage(drawLabel(it, size.w, size.h, showPrice), 'PNG', mx + col * (size.w + gap), my + row * size.h, size.w, size.h);
+      });
+    } else {
+      doc = new jsPDF({ unit: 'mm', format: [size.w, size.h], orientation: 'landscape' });
+      S.labels.forEach((it, i) => {
+        if (i) doc.addPage([size.w, size.h], 'landscape');
+        doc.addImage(drawLabel(it, size.w, size.h, showPrice), 'PNG', 0, 0, size.w, size.h);
+      });
+    }
+  } catch (e) { toast('Could not make the labels: ' + errMsg(e), 'err'); return; }
+  const url = URL.createObjectURL(doc.output('blob'));
+  const link = $('pdfLink'); link.href = url; link.classList.remove('hidden');
+  const w = window.open(url, '_blank');
+  okChime();
+  toast(w ? 'Labels PDF opened' : 'Labels ready. Tap "Open labels PDF".', 'ok');
 }
 $('lPrice').addEventListener('change', renderLabels);
 
