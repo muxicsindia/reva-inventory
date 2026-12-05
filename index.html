@@ -228,7 +228,7 @@
   <div class="hdr">
     <div class="logo"><svg class="ic"><use href="#i-bolt"/></svg></div>
     <div class="ttl"><h1 id="shopName">Reva Electrical &amp; Hardware</h1><div>Inventory</div></div>
-    <label class="who"><svg class="ic"><use href="#i-user"/></svg><input id="byName" placeholder="Your name" onchange="saveName()"></label>
+    <label class="who" title="Switch user" onclick="switchUser()"><svg class="ic"><use href="#i-user"/></svg><input id="byName" placeholder="Locked" readonly tabindex="-1" style="cursor:pointer"></label>
   </div>
 </header>
 
@@ -450,7 +450,7 @@
 
 <script>
 /* ---------------- State ---------------- */
-const S = { pin:'', shop:'', items:[], vendors:[], mode:'IN', current:null, labels:[] };
+const S = { user:'', pin:'', shop:'', items:[], vendors:[], mode:'IN', current:null, labels:[] };
 const MODES = {
   IN:       { from:'Vendor', to:'Godown', btn:'Add to godown',   color:'var(--in)',   soft:'var(--in-soft)',   hl:'tG' },
   TRANSFER: { from:'Godown', to:'Shop',   btn:'Move to shop',    color:'var(--tr)',   soft:'var(--tr-soft)',   hl:'tG' },
@@ -490,7 +490,7 @@ function beep() { try { const a = new (window.AudioContext || window.webkitAudio
 function findItem(code) { const c = norm(code); return S.items.find(i => i.code === c); }
 function upsertItem(it) { const i = S.items.findIndex(x => x.code === it.code); if (i >= 0) S.items[i] = it; else S.items.push(it); }
 function saveName() { try { localStorage.setItem('rv_by', $('byName').value.trim()); } catch (e) {} }
-function byName() { return $('byName').value.trim(); }
+function byName() { return S.user || $('byName').value.trim(); }
 function initial(name) { return (String(name).trim()[0] || '?').toUpperCase(); }
 const PALETTE = [['#fff4dc','#9a6200'],['#e8f0fe','#1d4ed8'],['#e8f7ee','#15803d'],['#fdeee4','#c2410c'],['#f3e8ff','#7e22ce'],['#e0f2fe','#0369a1']];
 function avStyle(cat) { let h = 0; for (const ch of String(cat || 'x')) h = (h * 31 + ch.charCodeAt(0)) >>> 0; const p = PALETTE[h % PALETTE.length]; return `background:${p[0]};color:${p[1]}`; }
@@ -498,7 +498,7 @@ const money = v => v === '' || v == null ? '' : '₹' + Number(v).toLocaleString
 
 /* ---------------- Init ---------------- */
 function lockApp(msg) {
-  S.pin = ''; try { localStorage.removeItem('rv_pin'); } catch (e) {}
+  S.pin = ''; S.user = ''; $('byName').value = ''; try { localStorage.removeItem('rv_pin'); } catch (e) {}
   busy(false); $('pinErr').textContent = msg || ''; $('pinInput').value = '';
   $('pinScreen').classList.remove('hidden'); setTimeout(() => $('pinInput').focus(), 50);
 }
@@ -515,8 +515,8 @@ async function loadData() {
   busy(true);
   try {
     const d = await run('getInitData');
-    S.shop = d.shop; S.items = d.items; S.vendors = d.vendors;
-    $('shopName').textContent = d.shop;
+    S.shop = d.shop; S.items = d.items; S.vendors = d.vendors; S.user = d.user || '';
+    $('shopName').textContent = d.shop; $('byName').value = S.user;
     fillLists(); busy(false);
     return true;
   } catch (e) {
@@ -527,12 +527,30 @@ async function loadData() {
   }
 }
 async function init() {
-  try { $('byName').value = localStorage.getItem('rv_by') || ''; } catch (e) {}
   try { S.pin = localStorage.getItem('rv_pin') || ''; } catch (e) {}
   tab('move'); setMode('IN');
   if (!S.pin) { lockApp(''); return; }
   await loadData();
 }
+function switchUser() {
+  if (!S.pin) return;
+  if (confirm('Switch user? The next person will need to enter their own PIN.')) lockApp('');
+}
+let refreshing = false;
+async function quietRefresh() {
+  if (!S.pin || refreshing || document.hidden || !$('busy').classList.contains('hidden')) return;
+  refreshing = true;
+  try {
+    const d = await run('getInitData');
+    S.items = d.items; S.vendors = d.vendors; fillLists();
+    if (S.current) { const it = findItem(S.current.code); if (it) { S.current = it; $('miG').textContent = it.godown; $('miS').textContent = it.shop; $('miT').textContent = it.total; } }
+    if (!$('sec-stock').classList.contains('hidden')) renderStock();
+    if (!$('sec-items').classList.contains('hidden')) renderItems();
+  } catch (e) { /* stay quiet; next try in a minute */ }
+  refreshing = false;
+}
+setInterval(quietRefresh, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) quietRefresh(); });
 async function refresh() {
   busy(true);
   try { const d = await run('getInitData'); S.items = d.items; S.vendors = d.vendors; fillLists(); renderStock(); toast('Stock updated', 'ok'); }
