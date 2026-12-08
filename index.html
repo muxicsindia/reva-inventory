@@ -79,7 +79,15 @@
   @keyframes pop { 0% { transform:scale(.97); } 60% { transform:scale(1.02); } 100% { transform:scale(1); } }
   .pop { animation:pop .25s ease-out; }
   .tap { cursor:pointer; border-radius:10px; }
-  #lowModal { align-items:center; padding:16px; }
+  #lowModal, #delModal { align-items:center; padding:16px; }
+  #delModal .sheet-box { border-radius:22px; max-width:380px; text-align:center; animation:pop .3s ease-out; }
+  #delModal h3 { font-size:20px; margin:0 0 2px; }
+  .del-ic { width:64px; height:64px; border-radius:50%; background:var(--danger-soft); color:var(--danger); display:grid; place-items:center; margin:4px auto 10px; }
+  .del-ic .ic { width:30px; height:30px; }
+  .del-warn { background:var(--danger-soft); color:#991b1b; border-radius:12px; padding:10px 12px; font-size:13.5px; font-weight:600; margin-top:12px; text-align:left; }
+  .del-note { font-size:13px; color:var(--muted); margin:10px 2px 0; text-align:left; }
+  .btn.danger { background:var(--danger); }
+  .btn.del-line { background:#fff; color:var(--danger); border:1.5px solid #f3c4c4; margin-top:4px; }
   #lowModal .sheet-box { border-radius:22px; max-width:380px; text-align:center; animation:pop .3s ease-out; }
   .warn-ic { width:64px; height:64px; border-radius:50%; background:var(--danger-soft); color:var(--danger); display:grid; place-items:center; margin:4px auto 10px; animation:pulse 1.2s ease-in-out infinite; }
   .warn-ic .ic { width:34px; height:34px; stroke-width:2.4; }
@@ -274,6 +282,7 @@
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
   <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
   <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6"/></symbol>
   <symbol id="i-clip" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v2h6V3M9 11h6M9 15h4"/></symbol>
 </svg>
 
@@ -446,6 +455,7 @@
 
     <div class="sec-title"><h2 style="font-size:16px">History</h2><span class="sub" id="dHistN"></span></div>
     <div class="card" style="padding:4px 16px"><div id="dHist"><div class="empty">Loading…</div></div></div>
+    <button class="btn block del-line hidden" id="dDelBtn" onclick="askDelete()"><svg class="ic"><use href="#i-trash"/></svg>Delete item</button>
   </section>
 
   <!-- ===== Labels ===== -->
@@ -543,6 +553,20 @@
     <div id="reader"></div>
     <p class="sub" id="scanMsg" style="margin:10px 2px">Hold the barcode inside the box.</p>
     <button class="btn ghost block" onclick="closeScanner()">Close</button>
+  </div>
+</div>
+<div class="sheet hidden" id="delModal">
+  <div class="sheet-box">
+    <div class="del-ic"><svg class="ic"><use href="#i-trash"/></svg></div>
+    <h3>Delete this item?</h3>
+    <div id="delName" style="font-weight:750;font-size:17px;margin-top:4px"></div>
+    <div class="sub mono" id="delCode"></div>
+    <div class="del-warn hidden" id="delStock"></div>
+    <p class="del-note">It will be removed from the app and the Items sheet. Its past entries stay in the Transactions sheet, and its barcode will never be given to another item.</p>
+    <div class="row2" style="grid-template-columns:1fr 1fr">
+      <button class="btn ghost" onclick="closeDelete()">Cancel</button>
+      <button class="btn danger" id="delGo" onclick="doDelete()"><span class="btn-spin"></span><span id="delGoText">Delete</span></button>
+    </div>
   </div>
 </div>
 <div class="sheet hidden" id="lowModal">
@@ -694,7 +718,7 @@ async function loadData(fromPin) {
   if (!fromPin) busy(true);
   try {
     const d = await run('getInitData');
-    S.shop = d.shop; S.items = d.items; S.vendors = d.vendors; S.user = d.user || '';
+    S.shop = d.shop; S.items = d.items; S.vendors = d.vendors; S.user = d.user || ''; S.canDelete = !!d.canDelete;
     $('shopName').textContent = d.shop; $('byName').value = S.user;
     fillLists(); busy(false);
     return true;
@@ -939,6 +963,7 @@ function renderDetail() {
   $('dChips').innerHTML = [`<span class="chip mono">${esc(it.code)}</span>`, it.category ? `<span class="chip">${esc(it.category)}</span>` : '', `<span class="chip">${esc(it.unit)}</span>`].join('');
   $('dG').textContent = it.godown; $('dS').textContent = it.shop; $('dT').textContent = it.total;
   $('dTT').classList.toggle('low', isLow(it));
+  $('dDelBtn').classList.toggle('hidden', !S.canDelete);
   const pp = it.pp === '' ? null : Number(it.pp), sp = it.sp === '' ? null : Number(it.sp);
   let margin = '—';
   if (pp != null && sp != null) {
@@ -988,6 +1013,35 @@ async function saveDetail() {
     okChime(); toast('Item updated', 'ok');
   } catch (e) { toast(errMsg(e), 'err'); }
   busy(false);
+}
+function askDelete() {
+  const it = S.detail; if (!it) return;
+  $('delName').textContent = it.name; $('delCode').textContent = it.code;
+  const w = $('delStock');
+  if (it.total > 0) {
+    w.textContent = 'It still has ' + it.total + ' ' + it.unit + ' in stock (Godown ' + it.godown + ', Shop ' + it.shop + '). That stock will no longer be tracked.';
+    w.classList.remove('hidden');
+  } else w.classList.add('hidden');
+  $('delGo').classList.remove('loading'); $('delGoText').textContent = 'Delete';
+  $('delModal').classList.remove('hidden');
+  if (navigator.vibrate) navigator.vibrate(30);
+}
+function closeDelete() { $('delModal').classList.add('hidden'); }
+async function doDelete() {
+  const it = S.detail; if (!it || $('delGo').classList.contains('loading')) return;
+  $('delGo').classList.add('loading'); $('delGoText').textContent = 'Deleting…';
+  try {
+    await run('deleteItem', it.code);
+    S.items = S.items.filter(x => x.code !== it.code);
+    S.labels = S.labels.filter(x => x.code !== it.code); renderLabels(); hidePdf();
+    if (S.current && S.current.code === it.code) clearMove();
+    S.detail = null; closeDelete(); fillLists();
+    tab(S.backTo || 'items');
+    okChime(); toast('Deleted ' + it.name, 'ok');
+  } catch (e) {
+    $('delGo').classList.remove('loading'); $('delGoText').textContent = 'Delete';
+    closeDelete(); toast(errMsg(e), 'err');
+  }
 }
 function detailMove(mode) { const it = S.detail; tab('move'); setMode(mode); S.current = findItem(it.code); showCurrent(); }
 
