@@ -144,6 +144,12 @@
   .tile small { display:block; font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; }
   .tile b { font-size:22px; font-weight:750; }
   .tile.hl { border-color:var(--mode); background:var(--mode-soft); }
+  .tile .pk { display:block; font-size:11.5px; font-weight:650; color:var(--muted); margin-top:2px; min-height:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .qmode { display:grid; grid-template-columns:1fr 1fr; gap:4px; background:#e7ebf2; padding:4px; border-radius:12px; margin-bottom:8px; }
+  .qmode button { border:0; background:none; border-radius:9px; padding:9px 4px; font-size:14px; font-weight:700; color:var(--ink2); font-family:inherit; cursor:pointer; }
+  .qmode button.on { background:#fff; color:var(--mode); box-shadow:0 1px 3px rgba(0,0,0,.1); }
+  .conv { text-align:center; font-weight:700; color:var(--mode); font-size:14px; margin-top:8px; min-height:18px; }
+  .packbox { background:#f6f8fb; border-radius:12px; padding:2px 12px 12px; margin-top:12px; }
   .tile.hl small { color:var(--mode); }
   .stepper { display:flex; align-items:stretch; border:1.5px solid var(--line); border-radius:14px; overflow:hidden; }
   .stepper button { width:64px; border:0; background:#f6f8fb; font-size:26px; color:var(--ink2); cursor:pointer; }
@@ -324,17 +330,19 @@
         </div>
       </div>
       <div class="tiles">
-        <div class="tile" id="tG"><small>Godown</small><b class="num" id="miG">0</b></div>
-        <div class="tile" id="tS"><small>Shop</small><b class="num" id="miS">0</b></div>
-        <div class="tile"><small>Total</small><b class="num" id="miT">0</b></div>
+        <div class="tile" id="tG"><small>Godown</small><b class="num" id="miG">0</b><span class="pk" id="miGp"></span></div>
+        <div class="tile" id="tS"><small>Shop</small><b class="num" id="miS">0</b><span class="pk" id="miSp"></span></div>
+        <div class="tile"><small>Total</small><b class="num" id="miT">0</b><span class="pk" id="miTp"></span></div>
       </div>
 
       <label class="f" id="qtyLabel">Quantity</label>
+      <div class="qmode hidden" id="qtyMode"><button id="qmPack" onclick="setQtyMode('pack')">Box</button><button id="qmBase" onclick="setQtyMode('base')">Pcs</button></div>
       <div class="stepper">
         <button onclick="stepQty(-1)">−</button>
-        <input id="qtyInput" class="num" type="number" inputmode="numeric" min="1" value="1">
+        <input id="qtyInput" class="num" type="number" inputmode="numeric" min="1" value="1" oninput="updateQtyInfo()">
         <button onclick="stepQty(1)">+</button>
       </div>
+      <div class="conv" id="qtyConv"></div>
       <div class="unit" id="qtyUnit"></div>
 
       <div id="inFields">
@@ -387,8 +395,15 @@
       <input id="aName" placeholder="e.g. Bosch GSB 500 Drill Machine">
       <div class="grid2">
         <div><label class="f">Category</label><input id="aCat" list="catList" placeholder="Machine…"><datalist id="catList"></datalist></div>
-        <div><label class="f">Unit</label>
-          <select id="aUnit"><option>pcs</option><option>box</option><option>set</option><option>pair</option><option>mtr</option><option>roll</option><option>kg</option><option>ltr</option></select></div>
+        <div><label class="f">Count stock in</label>
+          <select id="aUnit" onchange="packUI('a')"><option>pcs</option><option>mtr</option><option>kg</option><option>ltr</option><option>pair</option><option>set</option><option>box</option><option>roll</option></select></div>
+      </div>
+      <div class="packbox">
+        <div class="grid2">
+          <div><label class="f">Comes packed in</label><select id="aPack" onchange="packUI('a')"><option value="">Loose (not packed)</option><option>box</option><option>set</option><option>pack</option><option>packet</option><option>carton</option><option>bundle</option><option>roll</option><option>dozen</option><option>pair</option></select></div>
+          <div id="aPerWrap" class="hidden"><label class="f" id="aPerLbl">Pcs per box</label><input id="aPer" type="number" inputmode="numeric" min="2" placeholder="e.g. 100" oninput="packUI('a')"></div>
+        </div>
+        <div class="sub" id="aPackHint" style="margin-top:8px">Pick box or set if this item comes in packs. Stock is always counted in pcs.</div>
       </div>
       <div class="grid2">
         <div><label class="f">Purchase ₹</label><input id="aPP" type="number" inputmode="decimal" placeholder="0"></div>
@@ -418,9 +433,9 @@
         <div style="flex:1;min-width:0"><div class="nm" id="dName"></div><div class="chips" id="dChips"></div></div>
       </div>
       <div class="tiles">
-        <div class="tile"><small>Godown</small><b class="num" id="dG">0</b></div>
-        <div class="tile"><small>Shop</small><b class="num" id="dS">0</b></div>
-        <div class="tile" id="dTT"><small>Total</small><b class="num" id="dT">0</b></div>
+        <div class="tile"><small>Godown</small><b class="num" id="dG">0</b><span class="pk" id="dGp"></span></div>
+        <div class="tile"><small>Shop</small><b class="num" id="dS">0</b><span class="pk" id="dSp"></span></div>
+        <div class="tile" id="dTT"><small>Total</small><b class="num" id="dT">0</b><span class="pk" id="dTp"></span></div>
       </div>
     </div>
 
@@ -442,7 +457,14 @@
       <label class="f">Item name *</label><input id="eName">
       <div class="grid2">
         <div><label class="f">Category</label><input id="eCat" list="catList"></div>
-        <div><label class="f">Unit</label><select id="eUnit"><option>pcs</option><option>box</option><option>set</option><option>pair</option><option>mtr</option><option>roll</option><option>kg</option><option>ltr</option></select></div>
+        <div><label class="f">Count stock in</label><select id="eUnit" onchange="packUI('e')"><option>pcs</option><option>mtr</option><option>kg</option><option>ltr</option><option>pair</option><option>set</option><option>box</option><option>roll</option></select></div>
+      </div>
+      <div class="packbox">
+        <div class="grid2">
+          <div><label class="f">Comes packed in</label><select id="ePack" onchange="packUI('e')"><option value="">Loose (not packed)</option><option>box</option><option>set</option><option>pack</option><option>packet</option><option>carton</option><option>bundle</option><option>roll</option><option>dozen</option><option>pair</option></select></div>
+          <div id="ePerWrap" class="hidden"><label class="f" id="ePerLbl">Pcs per box</label><input id="ePer" type="number" inputmode="numeric" min="2" oninput="packUI('e')"></div>
+        </div>
+        <div class="sub" id="ePackHint" style="margin-top:8px"></div>
       </div>
       <div class="grid2">
         <div><label class="f">Purchase ₹</label><input id="ePP" type="number" inputmode="decimal"></div>
@@ -832,6 +854,46 @@ function scanPhoto(cb) {
   inp.click();
 }
 
+/* ---------------- Packing (box / set of N pcs) ---------------- */
+const hasPack = it => !!(it && it.packUnit && it.perPack > 1);
+function packTxt(it, n) {          /* 950 pcs of 100/box -> "9 box + 50 pcs" */
+  if (!hasPack(it) || !(n > 0)) return '';
+  const p = Math.floor(n / it.perPack), r = n % it.perPack;
+  return [p ? p + ' ' + it.packUnit : '', r ? r + ' ' + it.unit : ''].filter(Boolean).join(' + ');
+}
+function packUI(pre) {
+  const unit = $(pre + 'Unit').value, pack = $(pre + 'Pack').value, per = Math.floor(Number($(pre + 'Per').value) || 0);
+  $(pre + 'PerWrap').classList.toggle('hidden', !pack);
+  $(pre + 'PerLbl').textContent = (unit.charAt(0).toUpperCase() + unit.slice(1)) + ' per ' + (pack || 'pack');
+  $(pre + 'PackHint').textContent = !pack ? 'Pick box or set if this item comes in packs. Stock is always counted in ' + unit + '.'
+    : per > 1 ? '1 ' + pack + ' = ' + per + ' ' + unit + '. Stock is counted in ' + unit + '; you can enter it in ' + pack + 'es or ' + unit + '.'
+    : 'Enter how many ' + unit + ' are in 1 ' + pack + '.';
+}
+function packData(pre) { const pack = $(pre + 'Pack').value; return { packUnit: pack, perPack: pack ? $(pre + 'Per').value : '' }; }
+function packInvalid(pre) { return $(pre + 'Pack').value && !(Math.floor(Number($(pre + 'Per').value)) > 1); }
+function setTiles(it, pre) {
+  [['G', it.godown], ['S', it.shop], ['T', it.total]].forEach(([k, n]) => { const e = $(pre + k + 'p'); if (e) e.textContent = packTxt(it, n); });
+}
+let qtyMode = 'base';
+function setQtyMode(m) {
+  qtyMode = m; $('qmPack').classList.toggle('on', m === 'pack'); $('qmBase').classList.toggle('on', m === 'base');
+  updateQtyInfo();
+}
+function qtyInBase() {
+  const n = Math.floor(Number($('qtyInput').value) || 0), it = S.current;
+  return qtyMode === 'pack' && hasPack(it) ? n * it.perPack : n;
+}
+function updateQtyInfo() {
+  const it = S.current; if (!it) return;
+  const n = Math.floor(Number($('qtyInput').value) || 0);
+  $('qtyConv').textContent = qtyMode === 'pack' && hasPack(it) && n > 0
+    ? n + ' ' + it.packUnit + ' × ' + it.perPack + ' = ' + (n * it.perPack) + ' ' + it.unit : '';
+  const av = S.mode === 'TRANSFER' ? it.godown : S.mode === 'SALE' ? it.shop : null;
+  const where = S.mode === 'TRANSFER' ? 'godown' : 'shop';
+  $('qtyUnit').textContent = av == null ? (qtyMode === 'pack' && hasPack(it) ? '' : it.unit)
+    : av + ' ' + it.unit + (packTxt(it, av) && hasPack(it) ? ' (' + packTxt(it, av) + ')' : '') + ' available in ' + where;
+}
+
 /* ---------------- Receive / Transfer / Sale ---------------- */
 function lookup(code) {
   code = norm(code); if (!code) return;
@@ -853,22 +915,29 @@ function showCurrent() {
   $('miChips').innerHTML = [`<span class="chip mono">${esc(it.code)}</span>`,
     it.category ? `<span class="chip">${esc(it.category)}</span>` : '',
     it.sp !== '' ? `<span class="chip">${money(it.sp)}</span>` : ''].join('');
-  $('miG').textContent = it.godown; $('miS').textContent = it.shop; $('miT').textContent = it.total;
+  $('miG').textContent = it.godown; $('miS').textContent = it.shop; $('miT').textContent = it.total; setTiles(it, 'mi');
   ['tG', 'tS'].forEach(id => $(id).classList.toggle('hl', id === m.hl));
   $('qtyLabel').textContent = 'Quantity';
-  const avail = S.mode === 'TRANSFER' ? ` · ${it.godown} available in godown` : S.mode === 'SALE' ? ` · ${it.shop} available in shop` : '';
-  $('qtyUnit').textContent = it.unit + avail;
+  $('qtyMode').classList.toggle('hidden', !hasPack(it));
+  if (hasPack(it)) {
+    $('qmPack').textContent = 'In ' + it.packUnit + ' (×' + it.perPack + ')'; $('qmBase').textContent = 'In ' + it.unit;
+    setQtyMode(S.mode === 'SALE' ? 'base' : 'pack');
+  } else qtyMode = 'base';
   $('qtyInput').value = 1; $('noteInput').value = ''; $('ppInput').value = '';
+  updateQtyInfo();
   $('moveItem').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
-function stepQty(d) { const q = $('qtyInput'); q.value = Math.max(1, (Number(q.value) || 0) + d); }
+function stepQty(d) { const q = $('qtyInput'); q.value = Math.max(1, (Number(q.value) || 0) + d); updateQtyInfo(); }
 function clearMove() { S.current = null; $('moveItem').classList.add('hidden'); $('codeInput').value = ''; }
 async function saveMove() {
   if (!S.current) return;
   if (!byName()) { toast('Enter your name at the top first.', 'err'); $('byName').focus(); return; }
-  const qty = Number($('qtyInput').value);
-  if (!(qty > 0)) { toast('Enter a quantity greater than 0.', 'err'); return; }
-  const payload = { type: S.mode, code: S.current.code, qty, note: $('noteInput').value, by: byName() };
+  const entered = Math.floor(Number($('qtyInput').value) || 0), cur = S.current;
+  if (!(entered > 0)) { toast('Enter a quantity greater than 0.', 'err'); return; }
+  const qty = qtyInBase();
+  const packNote = qtyMode === 'pack' && hasPack(cur) ? entered + ' ' + cur.packUnit + ' × ' + cur.perPack : '';
+  const note = [packNote, $('noteInput').value.trim()].filter(Boolean).join(' · ');
+  const payload = { type: S.mode, code: cur.code, qty, note, by: byName() };
   if (S.mode === 'IN') { payload.vendor = $('vendorInput').value.trim(); payload.pp = $('ppInput').value; }
   $('saveMoveBtn').disabled = true; busy(true);
   try {
@@ -876,7 +945,7 @@ async function saveMove() {
     upsertItem(it);
     if (payload.vendor && !S.vendors.some(v => v.toLowerCase() === payload.vendor.toLowerCase())) { S.vendors.push(payload.vendor); fillLists(); }
     addSessionLine(S.mode, it, qty);
-    okChime(); toast(`Saved · Godown ${it.godown} · Shop ${it.shop}`, 'ok');
+    okChime(); toast(`Saved ${qty} ${it.unit}${packNote ? ' (' + packNote + ')' : ''} · Godown ${it.godown} · Shop ${it.shop}`, 'ok');
     const mode = S.mode;
     clearMove(); window.scrollTo({ top: 0, behavior: 'smooth' });
     const next = () => { if ($('autoNext').checked) setTimeout(() => openScanner(lookup), 400); };
@@ -903,20 +972,21 @@ function renderItems() {
     `<div class="list-item tap" onclick="openDetail('${esc(i.code)}','items')">
        <div class="avatar" style="${avStyle(i.category)}">${esc(initial(i.name))}</div>
        <div class="grow"><div class="t">${esc(i.name)}</div>
-         <div class="s"><span class="mono">${esc(i.code)}</span>${i.category ? ' · ' + esc(i.category) : ''}${i.sp !== '' ? ' · ' + money(i.sp) : ''}</div></div>
+         <div class="s"><span class="mono">${esc(i.code)}</span>${i.category ? ' · ' + esc(i.category) : ''}${hasPack(i) ? ' · ' + i.perPack + '/' + esc(i.packUnit) : ''}${i.sp !== '' ? ' · ' + money(i.sp) : ''}</div></div>
        <button class="btn line icon" style="width:42px;height:42px" title="Labels" onclick="event.stopPropagation();labelsFor(findItem('${esc(i.code)}'))">${icon('tag', 'width:18px;height:18px')}</button>
      </div>`).join('')
     : `<div class="empty">${icon('box')}${q ? 'No matching items.' : 'No items yet. Tap <b>New item</b> to add one.'}</div>`;
 }
 function showAddForm(code) {
   tab('add');
-  ['aName', 'aCat', 'aPP', 'aSP', 'aMin'].forEach(id => $(id).value = '');
-  $('aUnit').value = 'pcs'; $('aCode').value = code || ''; $('addDone').classList.add('hidden');
+  ['aName', 'aCat', 'aPP', 'aSP', 'aMin', 'aPer'].forEach(id => $(id).value = '');
+  $('aUnit').value = 'pcs'; $('aPack').value = ''; packUI('a'); $('aCode').value = code || ''; $('addDone').classList.add('hidden');
   $('aName').focus();
 }
 async function saveItem() {
   const data = { code: $('aCode').value, name: $('aName').value, category: $('aCat').value, unit: $('aUnit').value,
-                 pp: $('aPP').value, sp: $('aSP').value, min: $('aMin').value };
+                 pp: $('aPP').value, sp: $('aSP').value, min: $('aMin').value, ...packData('a') };
+  if (packInvalid('a')) { toast('Enter how many ' + data.unit + ' are in 1 ' + data.packUnit + '.', 'err'); return; }
   if (!data.name.trim()) { toast('Item name is required.', 'err'); return; }
   busy(true);
   try {
@@ -924,7 +994,7 @@ async function saveItem() {
     upsertItem(it); fillLists(); lastAdded = it;
     $('adName').textContent = it.name; $('adCode').textContent = it.code;
     $('addDone').classList.remove('hidden');
-    ['aCode', 'aName', 'aPP', 'aSP', 'aMin'].forEach(id => $(id).value = '');
+    ['aCode', 'aName', 'aPP', 'aSP', 'aMin', 'aPer'].forEach(id => $(id).value = ''); $('aPack').value = ''; packUI('a');
     okChime(); toast('Item saved', 'ok'); window.scrollTo({ top: 0, behavior: 'smooth' });
   } catch (e) { toast(errMsg(e), 'err'); }
   busy(false);
@@ -941,8 +1011,8 @@ function showLowAlert(it, after) {
   $('lowMsg').textContent = it.total <= 0
     ? 'Nothing left in the godown or shop. Reorder this item.'
     : it.total < it.min
-      ? 'Only ' + it.total + ' ' + it.unit + ' left, below the alert level of ' + it.min + '. Time to reorder.'
-      : 'Only ' + it.total + ' ' + it.unit + ' left, at the alert level of ' + it.min + '. Time to reorder.';
+      ? 'Only ' + it.total + ' ' + it.unit + (packTxt(it, it.total) && hasPack(it) && it.total >= it.perPack ? ' (' + packTxt(it, it.total) + ')' : '') + ' left, below the alert level of ' + it.min + '. Time to reorder.'
+      : 'Only ' + it.total + ' ' + it.unit + (packTxt(it, it.total) && hasPack(it) && it.total >= it.perPack ? ' (' + packTxt(it, it.total) + ')' : '') + ' left, at the alert level of ' + it.min + '. Time to reorder.';
   $('lowModal').classList.remove('hidden');
   tone(988, 0.12, 'triangle', 0.2); tone(988, 0.12, 'triangle', 0.2, 0.18); tone(740, 0.22, 'triangle', 0.2, 0.36);
   if (navigator.vibrate) navigator.vibrate([120, 80, 120]);
@@ -961,7 +1031,7 @@ function renderDetail() {
   $('dAv').textContent = initial(it.name); $('dAv').setAttribute('style', avStyle(it.category));
   $('dName').textContent = it.name;
   $('dChips').innerHTML = [`<span class="chip mono">${esc(it.code)}</span>`, it.category ? `<span class="chip">${esc(it.category)}</span>` : '', `<span class="chip">${esc(it.unit)}</span>`].join('');
-  $('dG').textContent = it.godown; $('dS').textContent = it.shop; $('dT').textContent = it.total;
+  $('dG').textContent = it.godown; $('dS').textContent = it.shop; $('dT').textContent = it.total; setTiles(it, 'd');
   $('dTT').classList.toggle('low', isLow(it));
   $('dDelBtn').classList.toggle('hidden', !S.canDelete);
   const pp = it.pp === '' ? null : Number(it.pp), sp = it.sp === '' ? null : Number(it.sp);
@@ -971,8 +1041,9 @@ function renderDetail() {
     margin = `<span class="${m >= 0 ? 'good' : 'bad'}">${money(m)}${pp ? ` (${pct}%)` : ''}</span>`;
   }
   const rows = [
-    ['Purchase price', pp == null ? '—' : money(pp)],
-    ['Selling price', sp == null ? '—' : money(sp)],
+    ['Packing', hasPack(it) ? '1 ' + esc(it.packUnit) + ' = ' + it.perPack + ' ' + esc(it.unit) : 'Loose (' + esc(it.unit) + ')'],
+    ['Purchase price', pp == null ? '—' : money(pp) + ' / ' + esc(it.unit) + (hasPack(it) ? '<div class="sub">' + money(pp * it.perPack) + ' / ' + esc(it.packUnit) + '</div>' : '')],
+    ['Selling price', sp == null ? '—' : money(sp) + ' / ' + esc(it.unit) + (hasPack(it) ? '<div class="sub">' + money(sp * it.perPack) + ' / ' + esc(it.packUnit) + '</div>' : '')],
     ['Margin per ' + esc(it.unit), margin],
     ['Stock value (purchase)', pp == null ? '—' : money(pp * it.total)],
     ['Low-stock alert at', it.min ? it.min + (isLow(it) ? ' <span class="bad">· low now</span>' : '') : 'Off'],
@@ -999,13 +1070,15 @@ function editDetail(on) {
     const it = S.detail;
     $('eName').value = it.name; $('eCat').value = it.category; $('eUnit').value = it.unit || 'pcs';
     $('ePP').value = it.pp; $('eSP').value = it.sp; $('eMin').value = it.min || '';
+    $('ePack').value = it.packUnit || ''; $('ePer').value = it.perPack || ''; packUI('e');
     $('eName').focus();
   }
 }
 async function saveDetail() {
   const data = { code: S.detail.code, name: $('eName').value, category: $('eCat').value, unit: $('eUnit').value,
-                 pp: $('ePP').value, sp: $('eSP').value, min: $('eMin').value };
+                 pp: $('ePP').value, sp: $('eSP').value, min: $('eMin').value, ...packData('e') };
   if (!data.name.trim()) { toast('Item name is required.', 'err'); return; }
+  if (packInvalid('e')) { toast('Enter how many ' + data.unit + ' are in 1 ' + data.packUnit + '.', 'err'); return; }
   busy(true);
   try {
     const it = await run('updateItem', data);
@@ -1212,7 +1285,7 @@ function renderStock() {
   $('stockList').innerHTML = list.length ? list.map(i =>
     `<div class="list-item tap ${isLow(i) ? 'low' : ''}" onclick="openDetail('${esc(i.code)}','stock')">
        <div class="grow"><div class="t">${esc(i.name)}</div>
-         <div class="s"><span class="mono">${esc(i.code)}</span>${isLow(i) ? ` · <span class="lowtag">Low (min ${i.min})</span>` : i.min ? ' · min ' + i.min : ''}</div></div>
+         <div class="s"><span class="mono">${esc(i.code)}</span>${packTxt(i, i.total) ? ' · ' + esc(packTxt(i, i.total)) : ''}${isLow(i) ? ` · <span class="lowtag">Low (min ${i.min})</span>` : i.min ? ' · min ' + i.min : ''}</div></div>
        <div class="stockpills">
          <div class="sp"><small>GODOWN</small><b class="num">${i.godown}</b></div>
          <div class="sp"><small>SHOP</small><b class="num">${i.shop}</b></div>
